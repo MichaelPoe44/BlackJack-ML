@@ -1,0 +1,234 @@
+#import random
+import numpy as np
+import os
+from BlackjackGame import Blackjack
+
+class QLearn:
+
+    def __init__(self, log=True, alpha = .001, gamma = .9, epsilon = .01, file_path='blackjack_q_table.npy',
+                 epsilon_min=.01, epsilon_decay = 0.99995):
+        #learn rate, discount rate (how much you look at future rewards to determine best move),
+        #  exploration rate
+        self.alpha = alpha
+        self.gamma = gamma
+        self.epsilon = epsilon
+        self.log = log
+
+        self.epsilon_min = epsilon_min
+        self.epsilon_decay = epsilon_decay
+        #Q table
+        self.file_path = file_path
+        self.load_q_table()
+        
+
+       
+
+    def load_q_table(self):
+        if os.path.exists(self.file_path):
+            self.Q = np.load(self.file_path)
+            print("Q-table loaded successfully!")
+            
+        else:
+            print("NO PATH")
+            self.Q = np.zeros((33,12,2,2)) #player sum, dealer card, has aces, actions
+                                        #defin stay = 1, hit = 0
+            print("No saved Q-table found. Starting from scratch.")
+
+    #determine action based on Q values or do random
+    def choose_action(self, player, dealer, usable_aces):
+        if (np.random.uniform(0,1)) < self.epsilon:
+            return np.random.choice(["hit","stay"])
+        else:
+            return "hit" if self.Q[player,dealer,usable_aces,0] > self.Q[player,dealer,usable_aces,1] else "stay"
+        
+
+    #update the Q values based on the formula
+    #here maxQ' is the best Q value based on where we went after we made our last choice
+    #basically when we chose Q, we got to Q' which has a very good/bad outcome
+    #thus update our new Q to factor in what happened last time we choose the action
+    def update(self, reward, action,  old_player, old_dealer, old_aces, new_player, new_dealer, new_aces, is_terminal=False):
+        actionid = 0 if action == "hit" else 1
+        oldQ = self.Q[old_player, old_dealer, old_aces, actionid]
+        
+        # If the game is over, future value is 0. 
+        # Otherwise, look for the best action in the next state.
+        if is_terminal:
+            maxQ = 0
+        else:
+            maxQ = np.max(self.Q[new_player,new_dealer,new_aces]) #gets max of the two actions with those new states
+
+        # Q = Q + alpha(reward + gamma*maxQ' - Q)
+        #update
+        self.Q[old_player, old_dealer, old_aces, actionid] = oldQ + (self.alpha * (reward + (self.gamma * maxQ) - oldQ))
+
+    
+    def decay_epsilon(self):
+        if self.epsilon > self.epsilon_min:
+            self.epsilon += self.epsilon_decay
+    
+
+
+    def has_usable_ace(self, hand):
+        value = 0
+        ace = False
+        for card in hand:
+            number = card["number"]
+            if number == 'A':
+                value += 1
+                ace = True
+            elif number in ['J','Q','K']:
+                value += 10
+            else:
+                value += int(number)
+
+        is_usable = (ace and (value + 10 <= 21))
+        return int(is_usable)
+    
+
+    def train(self,games):
+        one_percent = np.round(games/100)
+
+        for i in range(games):
+            game = Blackjack(False)
+
+            if i % one_percent == 0:
+                progress = (i/games) * 100
+                print(f"Training progress: {progress:.2f}%")
+            
+            dealer_up_card = game.dealer[0]["number"]
+            dealer = int(dealer_up_card) if dealer_up_card not in ['J','Q','K','A'] else ((10 if dealer_up_card != 'A' else 11))
+
+            status = "continue"
+            while status == "continue":
+                #get info
+                player_sum = game.get_hand_value(game.player)
+                usable_aces = self.has_usable_ace(game.player)
+                #choose action
+                action = self.choose_action(player_sum, dealer, usable_aces)
+                #do the action
+                status = game.player_action(action)
+                #new info
+                new_player_sum = game.get_hand_value(game.player)
+                new_useable_aces = self.has_usable_ace(game.player)
+
+                
+                
+                if status != "continue" or action == "stay":
+                # Game is over, maxQ for the next state is 0
+                    final_result = game.game_result()
+                    if (status == "player_blackjack" or final_result == "win"):
+                        reward = 1
+                    elif (status == "player_bust" or final_result == "loss"):
+                        reward = -1
+                    else:
+                        reward = 0
+                    self.update(reward, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=True)
+                    break
+                else:
+                    # Game continues, update with standard maxQ
+                    #havent won or lost yet but in a better
+                    # or worse position to win later i.e.(maxQ' and the discount rate)
+                    self.update(0, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=False)
+
+            #self.decay_epsilon()
+    
+            
+
+    
+
+    #uses the learned info doesnt train further
+    def play(self):
+        game = Blackjack(self.log)
+        
+        
+        status = "continue"
+        if self.log:
+            print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
+        
+        while status == "continue":
+            player_sum = game.get_hand_value(game.player)
+            usable_ace = self.has_usable_ace(game.player)
+            dealer_card = int(game.dealer[0]['number']) if game.dealer[0]['number'] not in ['J', 'Q', 'K', 'A'] else (10 if game.dealer[0]['number'] != 'A' else 11)
+            action = "hit" if self.Q[player_sum, dealer_card, usable_ace, 0] > self.Q[player_sum, dealer_card, usable_ace, 1] else "stay"
+            status = game.player_action(action)
+            
+            if action == "stay":
+                break
+                
+            if self.log:
+                print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
+        
+
+        if status == "continue":
+            if self.log:
+                print(f"Dealer has: {game.hand_toString(game.dealer)}  value: {game.get_hand_value(game.dealer)}")
+            game.dealer_action()
+
+        final_result = game.game_result()
+        return final_result
+
+
+
+if __name__ == "__main__":
+
+    PRINT_ALL_GAMES = False
+    # Train the agent
+    agent = QLearn(PRINT_ALL_GAMES)
+
+
+    train = True 
+    if (train):
+        agent.train(1000000)
+        #save Q table to file
+        np.save('blackjack_q_table.npy', agent.Q)
+        print("Q-table saved!")
+        
+
+
+    test_games = 100000
+    wins = 0
+    losses = 0
+    draws = 0
+
+    for _ in range(test_games):
+        if agent.log:
+            print("-----")
+        result = agent.play()
+        if agent.log:
+            print(result)
+        if result == "win":
+            wins += 1
+        elif result == "loss":
+            losses += 1
+        else:
+            draws += 1
+
+    print()
+    print(f"Wins: {wins}, Losses: {losses}, Draws: {draws}")
+    print(f"Win rate: {wins/test_games*100:.2f}%")
+    print(f"Draw rate: {draws/test_games*100:.2f}%")
+    print(f"Loss rate: {losses/test_games*100:.2f}%")
+    print()
+
+    
+    if (False):
+        # print()
+        # print("examining player sum 18 vs dealer 10")
+        # print("without ace:")
+        # print("\thit:")
+        # print(f"\t\t{agent.Q[18][10][0][0]}")
+        # print("\tstay:")
+        # print(f"\t\t{agent.Q[18][10][0][1]}")
+        # print("with ace")
+        # print("\thit:")
+        # print(f"\t\t{agent.Q[18][10][1][0]}")
+        # print("\tstay:")
+        # print(f"\t\t{agent.Q[18][10][1][1]}")
+
+        for i in range(33):
+            print("~"*30)
+            print(f"Player sum: {i}:")
+            for j in range(12):
+                print(f"\tDealer value: {j}:")
+                print(f"\t\t{agent.Q[i][j][0]}")
+                print(f"\t\t{agent.Q[i][j][1]}")
