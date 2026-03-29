@@ -5,10 +5,10 @@ from BlackjackGame import Blackjack
 
 class QLearn:
 
-    def __init__(self, log=True, alpha = .001, gamma = .9, epsilon = .01, file_path='blackjack_q_table.npy',
+    def __init__(self, log=True, alpha = .001, gamma = .9, epsilon = .001, file_path='blackjack_q_table.npy',
                  epsilon_min=.01, epsilon_decay = 0.99995):
         #learn rate, discount rate (how much you look at future rewards to determine best move),
-        #  exploration rate
+        # exploration rate
         self.alpha = alpha
         self.gamma = gamma
         self.epsilon = epsilon
@@ -19,6 +19,7 @@ class QLearn:
         #Q table
         self.file_path = file_path
         self.load_q_table()
+        #self.aces = 0
         
 
        
@@ -30,16 +31,28 @@ class QLearn:
             
         else:
             print("NO PATH")
-            self.Q = np.zeros((33,12,2,2)) #player sum, dealer card, has aces, actions
-                                        #defin stay = 1, hit = 0
+            self.Q = np.zeros((33,12,2,3)) #player sum, dealer card, has aces, actions
+                                        #defin stay = 1, hit = 0, double = 2
             print("No saved Q-table found. Starting from scratch.")
+
+    def best_action(self,player,dealer,usable_aces):
+        hit = self.Q[player,dealer,usable_aces,0]
+        stay = self.Q[player,dealer,usable_aces,1]
+        double = self.Q[player,dealer,usable_aces,2]
+        if hit >= stay and hit >= double:
+            return "hit"
+        elif stay >= hit and stay >= double:
+            return "stay"
+        else:
+            return "double"
+
 
     #determine action based on Q values or do random
     def choose_action(self, player, dealer, usable_aces):
         if (np.random.uniform(0,1)) < self.epsilon:
-            return np.random.choice(["hit","stay"])
+            return np.random.choice(["hit","stay","double"])
         else:
-            return "hit" if self.Q[player,dealer,usable_aces,0] > self.Q[player,dealer,usable_aces,1] else "stay"
+            return self.best_action(player,dealer,usable_aces)
         
 
     #update the Q values based on the formula
@@ -47,7 +60,7 @@ class QLearn:
     #basically when we chose Q, we got to Q' which has a very good/bad outcome
     #thus update our new Q to factor in what happened last time we choose the action
     def update(self, reward, action,  old_player, old_dealer, old_aces, new_player, new_dealer, new_aces, is_terminal=False):
-        actionid = 0 if action == "hit" else 1
+        actionid = 0 if action == "hit" else (1 if action == "stay" else 2)
         oldQ = self.Q[old_player, old_dealer, old_aces, actionid]
         
         # If the game is over, future value is 0. 
@@ -55,7 +68,7 @@ class QLearn:
         if is_terminal:
             maxQ = 0
         else:
-            maxQ = np.max(self.Q[new_player,new_dealer,new_aces]) #gets max of the two actions with those new states
+            maxQ = np.max(self.Q[new_player,new_dealer,new_aces]) #gets max of the actions with those new states
 
         # Q = Q + alpha(reward + gamma*maxQ' - Q)
         #update
@@ -64,7 +77,7 @@ class QLearn:
     
     def decay_epsilon(self):
         if self.epsilon > self.epsilon_min:
-            self.epsilon += self.epsilon_decay
+            self.epsilon *= self.epsilon_decay
     
 
 
@@ -82,6 +95,7 @@ class QLearn:
                 value += int(number)
 
         is_usable = (ace and (value + 10 <= 21))
+        #self.aces += is_usable
         return int(is_usable)
     
 
@@ -112,8 +126,8 @@ class QLearn:
                 new_useable_aces = self.has_usable_ace(game.player)
 
                 
-                
-                if status != "continue" or action == "stay":
+
+                if status != "continue" or action in ["stay", "double"]:
                 # Game is over, maxQ for the next state is 0
                     final_result = game.game_result()
                     if (status == "player_blackjack" or final_result == "win"):
@@ -122,14 +136,20 @@ class QLearn:
                         reward = -1
                     else:
                         reward = 0
+                    
+                    if action == "double":
+                        reward *= 2 #double bet on double
                     self.update(reward, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=True)
+
+                    
                     break
                 else:
                     # Game continues, update with standard maxQ
                     #havent won or lost yet but in a better
                     # or worse position to win later i.e.(maxQ' and the discount rate)
                     self.update(0, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=False)
-
+            
+            ##DECAY FUNCTION WHEN TRAINING INITIALLY
             #self.decay_epsilon()
     
             
@@ -149,10 +169,11 @@ class QLearn:
             player_sum = game.get_hand_value(game.player)
             usable_ace = self.has_usable_ace(game.player)
             dealer_card = int(game.dealer[0]['number']) if game.dealer[0]['number'] not in ['J', 'Q', 'K', 'A'] else (10 if game.dealer[0]['number'] != 'A' else 11)
-            action = "hit" if self.Q[player_sum, dealer_card, usable_ace, 0] > self.Q[player_sum, dealer_card, usable_ace, 1] else "stay"
+            action = self.best_action(player_sum,dealer_card,usable_ace)
             status = game.player_action(action)
             
-            if action == "stay":
+            
+            if action in ["stay", "double"]:
                 break
                 
             if self.log:
@@ -176,16 +197,17 @@ if __name__ == "__main__":
     agent = QLearn(PRINT_ALL_GAMES)
 
 
-    train = True 
+    train = False 
     if (train):
-        agent.train(1000000)
+        agent.train(50000)
         #save Q table to file
         np.save('blackjack_q_table.npy', agent.Q)
         print("Q-table saved!")
+        #print(f"ACES: {agent.aces}")
         
 
 
-    test_games = 100000
+    test_games = 1000000
     wins = 0
     losses = 0
     draws = 0
@@ -202,6 +224,7 @@ if __name__ == "__main__":
             losses += 1
         else:
             draws += 1
+        
 
     print()
     print(f"Wins: {wins}, Losses: {losses}, Draws: {draws}")
@@ -225,10 +248,11 @@ if __name__ == "__main__":
         # print("\tstay:")
         # print(f"\t\t{agent.Q[18][10][1][1]}")
 
-        for i in range(33):
+        for i in range(22):
             print("~"*30)
             print(f"Player sum: {i}:")
-            for j in range(12):
+            for j in range(2,12):
                 print(f"\tDealer value: {j}:")
-                print(f"\t\t{agent.Q[i][j][0]}")
-                print(f"\t\t{agent.Q[i][j][1]}")
+                print(f"\t\tother: {agent.Q[i][j][0]}")
+                print(f"\t\thas ace & is 11: {agent.Q[i][j][1]}")
+        print(agent.Q[21][6])

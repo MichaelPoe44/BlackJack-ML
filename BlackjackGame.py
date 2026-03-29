@@ -59,7 +59,7 @@ class Blackjack:
 
 
     def player_action(self, action):
-        if action == "hit":
+        if action == "hit" or action == "double":
             self.player.append(self.deal_card())
             if self.log:
                 print(f"Player hits and has: {self.hand_toString(self.player)},  value: {self.get_hand_value(self.player)}")
@@ -104,11 +104,11 @@ if __name__ == "__main__":
     status = "continue"
     while status == "continue":
         print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
-        action = input("Enter an action (hit/stay): ")
+        action = input("Enter an action (hit/stay/double): ")
         print()
         status = game.player_action(action)
 
-        if action == "stay":
+        if action == "stay" or action == "double":
             break
 
     if status == "continue":
