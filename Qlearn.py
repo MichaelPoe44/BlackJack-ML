@@ -186,7 +186,8 @@ class QLearn:
             game.dealer_action()
 
         final_result = game.game_result()
-        return final_result
+        payment = game.payment
+        return final_result, payment
 
 
 
@@ -206,8 +207,10 @@ if __name__ == "__main__":
         #print(f"ACES: {agent.aces}")
         
 
-
-    test_games = 1000000
+    start_money = 100
+    money = 100
+    bet_size = 15
+    test_games = 100000
     wins = 0
     losses = 0
     draws = 0
@@ -215,7 +218,8 @@ if __name__ == "__main__":
     for _ in range(test_games):
         if agent.log:
             print("-----")
-        result = agent.play()
+        result, payment = agent.play()
+        money += payment
         if agent.log:
             print(result)
         if result == "win":
@@ -231,6 +235,9 @@ if __name__ == "__main__":
     print(f"Win rate: {wins/test_games*100:.2f}%")
     print(f"Draw rate: {draws/test_games*100:.2f}%")
     print(f"Loss rate: {losses/test_games*100:.2f}%")
+    print(f"start money: {start_money}")
+    print(f"end money: {money}")
+    print(f"gain/loss: {money-start_money}")
     print()
 
     

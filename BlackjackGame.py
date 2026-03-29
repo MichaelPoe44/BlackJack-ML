@@ -12,8 +12,10 @@ class Blackjack:
     SUITS = [SPADE, HEART, DIAMOND, CLUB]
 
     
-    def __init__(self, log=True):
+    def __init__(self,log=True,bet=15):
         self.log = log
+        self.bet = bet
+        self.payment = 0
         #create deck
         self.deck = [{"number": number, "suit": suit} for number in self.VALUES for suit in self.SUITS]
         random.shuffle(self.deck)
@@ -61,6 +63,8 @@ class Blackjack:
     def player_action(self, action):
         if action == "hit" or action == "double":
             self.player.append(self.deal_card())
+            if action == "double":
+                self.bet *= 2
             if self.log:
                 print(f"Player hits and has: {self.hand_toString(self.player)},  value: {self.get_hand_value(self.player)}")
         return self.game_status()
@@ -89,12 +93,15 @@ class Blackjack:
         dealer_value = self.get_hand_value(self.dealer)
 
         if player_value > 21:
+            self.payment -= self.bet
             return "loss"
         elif dealer_value > 21 or player_value > dealer_value:
+            self.payment += self.bet
             return "win"
         elif player_value == dealer_value:
             return "draw"
         else:
+            self.payment -= self.bet
             return "loss"
 
 
