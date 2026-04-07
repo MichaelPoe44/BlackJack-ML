@@ -210,7 +210,7 @@ if __name__ == "__main__":
     start_money = 100
     money = 100
     bet_size = 15
-    test_games = 100000
+    test_games = 1000000
     wins = 0
     losses = 0
     draws = 0
