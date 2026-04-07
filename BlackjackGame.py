@@ -2,6 +2,8 @@ import random
 
 
 class Blackjack:
+    """a game of blackjack that stops when player does
+    specified number of hands. Reshuffle at cut card"""
     #unicodes for style
     SPADE =  "\u2664"
     HEART = "\u2661"
@@ -17,20 +19,37 @@ class Blackjack:
         self.bet = bet
         self.payment = 0
         #create deck
+        self.reshuffle_make_deck()
+
+
+
+    
+    def reshuffle_make_deck(self):
         self.deck = [{"number": number, "suit": suit} for number in self.VALUES for suit in self.SUITS]
         random.shuffle(self.deck)
-        #create game
-        self.player = [self.deal_card(), self.deal_card()]
-        self.dealer = [self.deal_card(), self.deal_card()]
-        
-        if self.log:  
-            self.print_initial()
+        #insert a cut card for reshuffle
+        self.cut = False
+        cut_index = random.randint(len(self.deck)//2,len(self.deck) - 15)
+        self.deck.insert(cut_index, {"number": "cut", "suit": None})
+
 
     
     def deal_card(self):
-        return self.deck.pop()
+        card = self.deck.pop()
+        if (card["number"] == "cut"):
+            if self.log:
+                print("Cut card found")
+            self.cut = True
+            card = self.deck.pop()
+        return card
             
-    
+    def clear(self):
+        for card in self.player:
+            self.player.remove(card)
+        for card in self.dealer:
+            self.dealer.remove(card)
+
+
     def card_format(self, card):
         return f"{card["number"]}{card["suit"]}"
 
@@ -103,23 +122,43 @@ class Blackjack:
         else:
             self.payment -= self.bet
             return "loss"
+    
+
+    def play_game(self, hands=5):
+        num_hands = 1
+        while (num_hands <= hands):
+            #per deck
+            while (not self.cut and num_hands <= hands):
+                #create game
+                self.player = [self.deal_card(), self.deal_card()]
+                self.dealer = [self.deal_card(), self.deal_card()]
+                num_hands += 1
+                if self.log:  
+                    self.print_initial()
+
+
+                status = "continue"
+                #per hand loop
+                while status == "continue":
+                    print(f"Player: {self.hand_toString(game.player)}  value: {self.get_hand_value(self.player)}")
+                    action = input("Enter an action (hit/stay/double): ")
+                    print()
+                    status = self.player_action(action)
+
+                    if action == "stay" or action == "double":
+                        break
+
+                if status == "continue":
+                    print(f"Dealer has: {self.hand_toString(self.dealer)}  value: {self.get_hand_value(self.dealer)}")
+                    self.dealer_action()
+
+                print(self.game_result())
+                self.clear()
+            self.reshuffle_make_deck()
 
 
 if __name__ == "__main__":
     game = Blackjack()
+    game.play_game()
 
-    status = "continue"
-    while status == "continue":
-        print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
-        action = input("Enter an action (hit/stay/double): ")
-        print()
-        status = game.player_action(action)
-
-        if action == "stay" or action == "double":
-            break
-
-    if status == "continue":
-        print(f"Dealer has: {game.hand_toString(game.dealer)}  value: {game.get_hand_value(game.dealer)}")
-        game.dealer_action()
-
-    print(game.game_result())
+    
