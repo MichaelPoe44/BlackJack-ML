@@ -159,6 +159,6 @@ class Blackjack:
 
 if __name__ == "__main__":
     game = Blackjack()
-    game.play_game()
+    game.play_game(10)
 
     

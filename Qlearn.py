@@ -101,93 +101,132 @@ class QLearn:
 
     def train(self,games):
         one_percent = np.round(games/100)
+        
+        #play for some amount of games
+        num_hands = 1
+        while (num_hands <= games):
 
-        for i in range(games):
             game = Blackjack(False)
-
-            if i % one_percent == 0:
-                progress = (i/games) * 100
-                print(f"Training progress: {progress:.2f}%")
+            #play through the deck stop when cut card or done playing
             
-            dealer_up_card = game.dealer[0]["number"]
-            dealer = int(dealer_up_card) if dealer_up_card not in ['J','Q','K','A'] else ((10 if dealer_up_card != 'A' else 11))
-
-            status = "continue"
-            while status == "continue":
-                #get info
-                player_sum = game.get_hand_value(game.player)
-                usable_aces = self.has_usable_ace(game.player)
-                #choose action
-                action = self.choose_action(player_sum, dealer, usable_aces)
-                #do the action
-                status = game.player_action(action)
-                #new info
-                new_player_sum = game.get_hand_value(game.player)
-                new_useable_aces = self.has_usable_ace(game.player)
-
+            while (not game.cut and num_hands <= games):
+                #print progress
+                if num_hands % one_percent == 0:
+                    progress = (num_hands/games) * 100
+                    print(f"Training progress: {progress:.2f}%")
                 
+                #now start hand
+                game.player = [game.deal_card(), game.deal_card()]
+                game.dealer = [game.deal_card(), game.deal_card()]
+                num_hands += 1
 
-                if status != "continue" or action in ["stay", "double"]:
-                # Game is over, maxQ for the next state is 0
-                    final_result = game.game_result()
-                    if (status == "player_blackjack" or final_result == "win"):
-                        reward = 1
-                    elif (status == "player_bust" or final_result == "loss"):
-                        reward = -1
+               
+
+                dealer_up_card = game.dealer[0]["number"]
+                dealer = int(dealer_up_card) if dealer_up_card not in ['J','Q','K','A'] else ((10 if dealer_up_card != 'A' else 11))
+
+                status = "continue"
+                while status == "continue":
+                    #get info
+                    player_sum = game.get_hand_value(game.player)
+                    usable_aces = self.has_usable_ace(game.player)
+                    #choose action
+                    action = self.choose_action(player_sum, dealer, usable_aces)
+                    #do the action
+                    status = game.player_action(action)
+                    #new info
+                    new_player_sum = game.get_hand_value(game.player)
+                    new_useable_aces = self.has_usable_ace(game.player)
+
+                        
+
+                    if status != "continue" or action in ["stay", "double"]:
+                    # Game is over, maxQ for the next state is 0
+                        final_result = game.game_result()
+                        if (status == "player_blackjack" or final_result == "win"):
+                            reward = 1
+                        elif (status == "player_bust" or final_result == "loss"):
+                            reward = -1
+                        else:
+                            reward = 0
+                            
+                        if action == "double":
+                            reward *= 2 #double bet on double
+                        self.update(reward, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=True)
+                        game.clear()
+                            
+                        break
                     else:
-                        reward = 0
-                    
-                    if action == "double":
-                        reward *= 2 #double bet on double
-                    self.update(reward, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=True)
-
-                    
-                    break
-                else:
-                    # Game continues, update with standard maxQ
-                    #havent won or lost yet but in a better
-                    # or worse position to win later i.e.(maxQ' and the discount rate)
-                    self.update(0, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=False)
-            
-            ##DECAY FUNCTION WHEN TRAINING INITIALLY
-            #self.decay_epsilon()
-    
-            
+                        # Game continues, update with standard maxQ
+                        #havent won or lost yet but in a better
+                        # or worse position to win later i.e.(maxQ' and the discount rate)
+                        self.update(0, action, player_sum, dealer, usable_aces, new_player_sum, dealer, new_useable_aces, is_terminal=False)
+                game.reshuffle_make_deck()    
+                ##DECAY FUNCTION WHEN TRAINING INITIALLY
+                #self.decay_epsilon()
+        
+                
 
     
 
     #uses the learned info doesnt train further
-    def play(self):
+    def play(self, games):
+        wins = 0
+        losses = 0
+        draws = 0
+        num_hands = 1
         game = Blackjack(self.log)
-        
-        
-        status = "continue"
-        if self.log:
-            print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
-        
-        while status == "continue":
-            player_sum = game.get_hand_value(game.player)
-            usable_ace = self.has_usable_ace(game.player)
-            dealer_card = int(game.dealer[0]['number']) if game.dealer[0]['number'] not in ['J', 'Q', 'K', 'A'] else (10 if game.dealer[0]['number'] != 'A' else 11)
-            action = self.best_action(player_sum,dealer_card,usable_ace)
-            status = game.player_action(action)
-            
-            
-            if action in ["stay", "double"]:
-                break
+
+        while (num_hands <= games):
+            print("DEBUG 1")
+
+
+            while (not game.cut and num_hands <= games):
+                #create game
+                game.player = [game.deal_card(), game.deal_card()]
+                game.dealer = [game.deal_card(), game.deal_card()]
+                num_hands += 1
+                print("DEBUG 2")
+                status = "continue"
+                if self.log:
+                    print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
                 
-            if self.log:
-                print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
-        
+                while status == "continue":
+                    print("DEBUG 3")
 
-        if status == "continue":
-            if self.log:
-                print(f"Dealer has: {game.hand_toString(game.dealer)}  value: {game.get_hand_value(game.dealer)}")
-            game.dealer_action()
+                    player_sum = game.get_hand_value(game.player)
+                    usable_ace = self.has_usable_ace(game.player)
+                    dealer_card = int(game.dealer[0]['number']) if game.dealer[0]['number'] not in ['J', 'Q', 'K', 'A'] else (10 if game.dealer[0]['number'] != 'A' else 11)
+                    action = self.best_action(player_sum,dealer_card,usable_ace)
+                    status = game.player_action(action)
+                    
+                    
+                    if action in ["stay", "double"]:
+                        break
+                        
+                    if self.log:
+                        print(f"Player: {game.hand_toString(game.player)}  value: {game.get_hand_value(game.player)}")
+                
 
-        final_result = game.game_result()
-        payment = game.payment
-        return final_result, payment
+                if status == "continue":
+                    if self.log:
+                        print(f"Dealer has: {game.hand_toString(game.dealer)}  value: {game.get_hand_value(game.dealer)}")
+                    game.dealer_action()
+
+                print(f"DEBUG CUT : {game.cut}")
+                print("RESULT: "+game.game_result())
+                result = game.game_result()
+                if result == "win":
+                    wins += 1
+                elif result == "loss":
+                    losses += 1
+                elif result == "draw":
+                    draws += 1
+
+                game.clear()
+            game.reshuffle_make_deck()
+        return wins, losses, draws
+                
 
 
 
@@ -210,26 +249,15 @@ if __name__ == "__main__":
     start_money = 100
     money = 100
     bet_size = 15
-    test_games = 1000000
-    wins = 0
-    losses = 0
-    draws = 0
+    test_games = 10
+    
 
-    for _ in range(test_games):
-        if agent.log:
+    if agent.log:
             print("-----")
-        result, payment = agent.play()
-        money += payment
-        if agent.log:
-            print(result)
-        if result == "win":
-            wins += 1
-        elif result == "loss":
-            losses += 1
-        else:
-            draws += 1
-        
-
+    
+    wins, losses, draws = agent.play(test_games)
+    
+    
     print()
     print(f"Wins: {wins}, Losses: {losses}, Draws: {draws}")
     print(f"Win rate: {wins/test_games*100:.2f}%")
