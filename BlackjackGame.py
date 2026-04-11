@@ -14,10 +14,11 @@ class Blackjack:
     SUITS = [SPADE, HEART, DIAMOND, CLUB]
 
     
-    def __init__(self,log=True,bet=15):
+    def __init__(self,log=True,deck_size=6,bet=15):
         self.log = log
         self.bet = bet
         self.payment = 0
+        self.deck_size = deck_size
         #create deck
         self.reshuffle_make_deck()
 
@@ -25,11 +26,16 @@ class Blackjack:
 
     
     def reshuffle_make_deck(self):
-        self.deck = [{"number": number, "suit": suit} for number in self.VALUES for suit in self.SUITS]
+        self.deck = []
+        for n in range(self.deck_size):
+            for suit in self.SUITS:
+                for number in self.VALUES:
+                    self.deck.append({"number": number, "suit": suit})
         random.shuffle(self.deck)
         #insert a cut card for reshuffle
         self.cut = False
-        cut_index = random.randint(len(self.deck)//2,len(self.deck) - 15)
+        #placing cut in front half since popping i.e. cut near bottom random from 20 to half
+        cut_index = random.randint(20,len(self.deck)//2)
         self.deck.insert(cut_index, {"number": "cut", "suit": None})
 
 
@@ -127,6 +133,7 @@ class Blackjack:
     def play_game(self, hands=5):
         num_hands = 1
         while (num_hands <= hands):
+            print("HAVE CUT AND LOOPED")
             #per deck
             while (not self.cut and num_hands <= hands):
                 #create game
@@ -158,7 +165,7 @@ class Blackjack:
 
 
 if __name__ == "__main__":
-    game = Blackjack()
+    game = Blackjack(deck_size=2)
     game.play_game(10)
 
     
